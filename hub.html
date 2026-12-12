@@ -48,6 +48,7 @@
   .date { font-size: 24px; font-weight: 800; }
   .status { font-size: 15px; color: var(--muted); font-weight: 600; margin-top: 2px; }
   .status.warn { color: #b4432a; }
+  .status[data-act] { cursor: pointer; text-decoration: underline; }
   .wx { display: flex; align-items: center; gap: 18px; margin-left: auto; }
   .wx-now { display: flex; align-items: center; gap: 8px; }
   .wx-now .ic { font-size: 40px; }
@@ -111,7 +112,11 @@
     border-radius: 12px; padding: 9px; font-size: 16px; font-weight: 800; color: var(--muted);
   }
   .week.d7 .day-head { padding: 12px 10px 8px; }
-  .week.d7 .day-wx, .week.d7 .day-dinner { display: none; }
+  .week.d7 .day-wx { display: none; }
+  .week.d7 .day-dinner { margin: 0 7px 8px; padding: 6px 8px; font-size: 13px; }
+  .week.d7 .day-dinner b { display: none; }
+  .week.d7 .day-dinner::before { content: '🍽️ '; }
+  .week.d7 .day-dinner .cook { display: none; }
   .week.d7 .add-ev { font-size: 14px; padding: 6px; }
   /* Seven columns only fit at the old, smaller size. */
   .week.d7 { gap: 10px; }
@@ -338,6 +343,7 @@
     width: min(720px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 24px;
   }
   .sheet h2 { margin: 0 0 4px; font-size: 26px; }
+  .help-steps { margin: 14px 0; padding-left: 22px; display: grid; gap: 8px; font-size: 16px; line-height: 1.4; }
   .sheet h3 { margin: 22px 0 8px; font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
   .sheet .actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 22px; flex-wrap: wrap; }
   .field { display: grid; gap: 4px; font-size: 13px; font-weight: 800; color: var(--muted); }
@@ -452,6 +458,8 @@
 
   const COLORS = ['#e76f51', '#2a9d8f', '#7c5cbf', '#e9a23b', '#3a86ff', '#d6457a'];
   const DEFAULTS = { members: [], zip: '', idleMin: 10, photoSec: 20, days: 3, workFrom: 8, workTo: 17, weekStart: 5, kidName: 'Paul', nightFrom: 22, nightTo: 6, demo: false };
+  // The hub-script.gs version this page expects; bump together with SCRIPT_VERSION in the script.
+  const SCRIPT_VERSION = '2026-12-12';
   const REFRESH_MS = 5 * 60 * 1000, PHOTO_REFRESH_MS = 40 * 60 * 1000, NIGHT_IDLE_MS = 2 * 60 * 1000;
 
   // Settings can arrive in a setup link someone texted, so treat every field as untrusted:
@@ -548,6 +556,13 @@
     try {
       const j = await getScript(m, { parts: parts.join(',') });
       for (const p of parts) if (p in j) d[p] = j[p];
+      d.version = j.version || '';
+      if (parts.includes('plan')) {
+        d.caps = { plan: 'plan' in j, kid: 'kid' in j };
+        // An older script can't store dinners. Anything planned on this screen while it was
+        // out of date lives in the local plan until the script is updated (see migrateLocal).
+        if (!d.caps.plan && d.plan) { mergeIntoLocalPlan(d.plan); delete d.plan; }
+      }
       const errs = Object.entries(j.errors || {});
       d.err = errs.length ? errs.map(([k, v]) => `${k}: ${v}`).join('; ') : '';
       d.at = Date.now();
@@ -563,6 +578,7 @@
     try {
       await Promise.all(connected().map(m => refreshMember(m, parts)));
       save(K_DATA, data);
+      migrateLocal();
     } finally {
       inFlight.delete(tag);
       render();
@@ -687,7 +703,7 @@
       const body = allDay.length + timed.length ? allDay.map(chip).join('') + timed.map(chip).join('') : '<div class="empty-day">Nothing planned</div>';
       const w = wx?.days?.find(d => d.t === dayKey(day));
       const wxHtml = w ? `<div class="day-wx"><span class="ic">${WX(w.c)}</span>${tempTag(w.hi, 'pill')} <small>${w.lo}°</small></div>` : '';
-      const dinner = days === 3 ? dinnerOn(day) : '';
+      const dinner = dinnerOn(day);
       const dinnerHtml = dinner ? `<div class="day-dinner"><b>Dinner</b>${esc(dinner)}${mealExtras(dinner)}</div>` : '';
       html += `<div class="day${i === 0 ? ' today' : ''}"><div class="day-head"><h3>${label}<b>${esc(big)}</b></h3>${wxHtml}</div>${dinnerHtml}
         <div class="evs">${body}<button class="add-ev" data-add="${dayKey(day)}">+ Add</button></div></div>`;
@@ -759,11 +775,26 @@
       items: (f.items || []).map(i => cleanStr(i, 80)).filter(Boolean).slice(0, 40)
     };
   }
+  // Dinners live in the first person's script. Until that script can store them (no script yet,
+  // or an older version), they're kept on this screen and moved over once it's updated.
+  const planInScript = () => { const home = listHome(); return !!(home && data[home.id]?.caps?.plan); };
   function currentPlan() {
     if (demoOn()) { view(); return demo.plan || (demo.plan = demoPlan()); }
     const home = listHome();
-    const p = home ? data[home.id]?.plan : load(K_LOCAL_PLAN, null);
+    const p = planInScript() ? data[home.id].plan : load(K_LOCAL_PLAN, null);
     return { days: p?.days || {}, favs: p?.favs || [] };
+  }
+  function mergeIntoLocalPlan(extra) {
+    const local = load(K_LOCAL_PLAN, null) || { days: {}, favs: [] };
+    const favs = new Map((extra.favs || []).map(f => [f.name.toLowerCase(), f]));
+    for (const f of local.favs || []) favs.set(f.name.toLowerCase(), f);
+    save(K_LOCAL_PLAN, { days: { ...(extra.days || {}), ...(local.days || {}) }, favs: [...favs.values()] });
+  }
+  let planLocalWarned = false;
+  function warnPlanLocal() {
+    if (planLocalWarned || !listHome()) return;
+    planLocalWarned = true;
+    toast('Saved on this screen. Update the Google script so dinners show on every screen (tap the ⚠ at the top for how).');
   }
   // Mirrors applyPlanOp_ in hub-script.gs so the screen updates before the script answers.
   function applyPlanOp(plan, op) {
@@ -793,16 +824,52 @@
   async function planOp(op) {
     if (demoOn()) { demo.plan = applyPlanOp(currentPlan(), op); renderMealsEverywhere(); return; }
     const home = listHome();
-    if (!home) { save(K_LOCAL_PLAN, applyPlanOp(currentPlan(), op)); renderMealsEverywhere(); return; }
-    const d = data[home.id] || (data[home.id] = {});
+    if (!planInScript()) {
+      save(K_LOCAL_PLAN, applyPlanOp(currentPlan(), op));
+      renderMealsEverywhere();
+      if (home && data[home.id]?.caps) warnPlanLocal();
+      return;
+    }
+    const d = data[home.id];
     d.plan = applyPlanOp(currentPlan(), op);
     renderMealsEverywhere();
     try {
       const j = await postScript(home, op);
       d.plan = j.plan; save(K_DATA, data); renderMealsEverywhere();
     } catch (e) {
-      toast(e.message === 'unknown action' ? 'Update the Google script to the latest version first (see README).' : `Couldn't save the meal plan (${e.message}).`);
+      if (e.message === 'unknown action') {
+        // The script was swapped for an older one: keep the change on this screen instead.
+        d.caps = { ...d.caps, plan: false };
+        mergeIntoLocalPlan(d.plan); delete d.plan; save(K_DATA, data);
+        renderMealsEverywhere(); warnPlanLocal();
+      } else {
+        toast(`Couldn't save the dinner plan (${e.message}). Check the connection and try again.`);
+      }
     }
+  }
+
+  // Once the first person's script is up to date, move anything kept on this screen into it.
+  let migrating = false;
+  async function migrateLocal() {
+    const home = listHome(), d = home && data[home.id];
+    if (!d || migrating || demoOn()) return;
+    migrating = true;
+    try {
+      const lp = load(K_LOCAL_PLAN, null);
+      const days = Object.fromEntries(Object.entries(lp?.days || {}).filter(([, v]) => v?.d).map(([k, v]) => [k, v.d]));
+      if (d.caps?.plan && (Object.keys(days).length || lp?.favs?.length)) {
+        const j = await postScript(home, { action: 'planImport', days, favs: lp.favs || [] });
+        d.plan = j.plan; save(K_DATA, data); localStorage.removeItem(K_LOCAL_PLAN);
+        renderMealsEverywhere();
+        toast(`Moved ${Object.keys(days).length} dinner${Object.keys(days).length === 1 ? '' : 's'} into the Google script. Every screen shows them now.`);
+      }
+      const lk = load(K_LOCAL_KID, null);
+      if (d.caps?.kid && lk?.tasks?.length && !d.kid?.tasks) {
+        const j = await postScript(home, { action: 'kidTasks', tasks: lk.tasks });
+        d.kid = j.kid; save(K_DATA, data); localStorage.removeItem(K_LOCAL_KID);
+        if (!$('#kid').hidden) renderKid();
+      }
+    } catch { /* try again after the next refresh */ } finally { migrating = false; }
   }
   function renderMealsEverywhere() { renderMeals(); renderWeek(); }
 
@@ -1065,8 +1132,14 @@
     if (demoOn()) { el.textContent = 'Sample data — open Settings to connect your accounts'; el.className = 'status'; return; }
     const errs = connected().filter(m => data[m.id]?.err).map(m => `${m.name}: ${data[m.id].err}`);
     const ats = connected().map(m => data[m.id]?.at).filter(Boolean);
-    el.className = 'status' + (errs.length ? ' warn' : '');
-    el.textContent = errs.length ? `⚠ ${errs.join(' · ')}` : ats.length ? `Updated ${ago(Math.min(...ats))}` : '';
+    const old = connected().filter(m => data[m.id]?.at && (data[m.id].version || '') < SCRIPT_VERSION).map(m => m.name);
+    el.className = 'status' + (errs.length || old.length ? ' warn' : '');
+    delete el.dataset.act;
+    if (errs.length) el.textContent = `⚠ ${errs.join(' · ')}`;
+    else if (old.length) {
+      el.textContent = `⚠ ${old.join(' & ')}'s Google script needs updating. Tap for how.`;
+      el.dataset.act = 'script-help';
+    } else el.textContent = ats.length ? `Updated ${ago(Math.min(...ats))}` : '';
   }
 
   function render() {
@@ -1605,6 +1678,7 @@
     openSheet(`
       <h2>Dinners <span class="hint" style="font-size:18px">${range}</span></h2>
       <div class="hint">Type a dinner or pick a favorite. Changes save as you go and show on every screen.</div>
+      ${listHome() && data[listHome().id]?.caps?.plan === false ? '<div class="hint" style="color:#b4432a">⚠ For now these are saved on this screen only, because the Google script needs updating (tap the ⚠ at the top of the hub).</div>' : ''}
       <datalist id="fav-names">${favs.map(f => `<option value="${esc(f.name)}">`).join('')}</datalist>
       <div class="actions" style="justify-content:flex-start;margin:14px 0 6px">
         <button type="button" class="btn ${week === 0 ? '' : 'ghost'}" data-week="0">This week</button>
@@ -1694,6 +1768,23 @@
     if (want.length) listOp({ action: 'listAddMany', items: want.map(text => ({ id: uid(), text })) });
     const note = missing.size ? ` No ingredients saved yet for ${[...missing].slice(0, 3).join(', ')}${missing.size > 3 ? '…' : ''}. Tap it under Favorites to add them.` : '';
     toast(want.length ? `Added ${want.length} item${want.length === 1 ? '' : 's'} to the list.${note}` : `Nothing new to add.${note}`);
+  }
+
+  function openScriptHelp() {
+    const old = connected().filter(m => data[m.id]?.at && (data[m.id].version || '') < SCRIPT_VERSION).map(m => m.name);
+    openSheet(`
+      <h2>Update the Google script</h2>
+      <div class="hint">${esc(old.join(' & ') || 'A')}'s script is an older version. Until it's updated: dinners stay on the screen they were planned on, and some features wait (photo album, ${esc(cfg.kidName || 'the kid')}'s jobs syncing, countdowns further than a week ahead). Nothing is lost: dinners saved here move into the script by themselves afterwards.</div>
+      <ol class="help-steps">
+        <li>On a computer, open <b>script.google.com</b> and the <b>Family hub</b> project (the one whose web-app link is in Settings).</li>
+        <li>Open the <a href="https://raw.githubusercontent.com/sreeder2007-cyber/Morning-routine-/main/hub-script.gs" target="_blank" rel="noopener noreferrer">latest script</a>, select all and copy.</li>
+        <li>In the editor, select all, paste, and save.</li>
+        <li>Pick <b>setup</b> in the function menu, click <b>Run</b>, and allow the permissions.</li>
+        <li><b>Deploy → Manage deployments → ✏️ → Version: New version → Deploy.</b> The link and key stay the same.</li>
+        <li>Optional, for work-email invites: <b>Services → + → Google Calendar API → Add</b>, then deploy a new version again.</li>
+      </ol>
+      <div class="hint">This message goes away within 5 minutes of the update.</div>
+      <div class="actions"><button class="btn" data-act="close">OK</button></div>`);
   }
 
   /* ── Sheets: settings, event details ── */
@@ -1919,6 +2010,7 @@
     if (!act) return;
     if (act === 'settings') openSettings();
     if (act === 'close') closeSheet();
+    if (act === 'script-help') openScriptHelp();
     if (act === 'kid') openKid();
     if (act === 'kid-close') closeKid();
     if (act === 'kid-jobs') { if (cfg.pinHash && Date.now() > unlockedUntil) askPin(openKidJobs); else openKidJobs(); }
@@ -1966,7 +2058,8 @@
         const j = await getScript(m, { parts: 'calendar,meals,photos' });
         const errs = Object.keys(j.errors || {});
         out.textContent = `✓ ${j.calendar?.length ?? 0} events, ${j.photos?.length ?? 0} photos` +
-          (j.meals?.text ? ', meals note' : '') + (errs.length ? ` — problem with ${errs.join(', ')}` : '');
+          (j.meals?.text ? ', meals note' : '') + (errs.length ? ` — problem with ${errs.join(', ')}` : '') +
+          ((j.version || '') < SCRIPT_VERSION ? ' · ⚠ script needs updating' : ' · script up to date');
       } catch (err) {
         out.textContent = `✗ ${err.message === 'bad key' ? 'Wrong key' : 'Couldn’t reach it — check the URL and that access is set to "Anyone"'}`;
       }

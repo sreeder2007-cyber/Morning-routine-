@@ -155,6 +155,14 @@ run. From a phone, you can also drop a JPG, PNG or PDF straight into the **Famil
 folder in Google Drive. iPhone HEIC photos don't work there, so use the hub or a screenshot.
 The 📷 button saves to the first person's script, so the person whose account runs the scheduled task should be first in Settings. The
 script creates the folder when you run **setup**.
+### Keeping the script up to date
+
+The script reports its version, and the hub knows which version it expects. When a script is
+behind, the hub's status line says *"⚠ Scott's Google script needs updating. Tap for how."*;
+tapping it shows the steps. **Test connection** in Settings also says whether the script is up
+to date. Features that need the newer script keep working on the screen where they're used where
+possible (dinners, Paul's jobs) and catch up after the update.
+
 ### Security
 
 - **Settings PIN.** Settings hold each script's key, so set a PIN under ⚙️ → *Lock settings*.
@@ -242,8 +250,11 @@ cook. Links with no name nearby are counted and skipped, since there's no tellin
 they are. It shows what it found before saving anything. Importing twice is safe: favorites merge
 and existing ingredients are kept.
 
+Each day's dinner shows in every calendar view (in the 7-day view as a short 🍽️ line).
+
 The plan and favorites live in the first person's script, like the family list, with two weeks
-of history. To use them, update the script to the latest `hub-script.gs` and publish a new
+of history. If that script is an older version that can't store dinners yet, they're kept on the
+screen where they were planned and move into the script on their own once it's updated. To use them, update the script to the latest `hub-script.gs` and publish a new
 version. Until the note is imported, the hub still reads it for any day the planner leaves empty.
 
 ### 2. The meals note (optional, older way) (your wife's iPhone, ~3 minutes)

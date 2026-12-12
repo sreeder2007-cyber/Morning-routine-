@@ -27,6 +27,10 @@
 // load the images. Leave empty for no photos.
 const PHOTO_FOLDER_ID = '';
 
+// Which version of this file is running. The hub compares it with the version it expects and
+// says when the script needs updating, so new features can't silently go missing.
+const SCRIPT_VERSION = '2026-12-12';
+
 // Optional: an iCloud Shared Album for the photo frame. In the Photos app on an iPhone, open the
 // shared album → People (the person icon) → turn on Public Website → Share Link, and paste that
 // link here, e.g. 'https://www.icloud.com/sharedalbum/#B0aBcDeFgHiJkL'. Anyone in the album can
@@ -78,7 +82,7 @@ function doGet(e) {
   if (!authorized_(p.key)) return json_({ error: 'bad key' });
   const parts = String(p.parts || 'calendar,meals,list').split(',');
   const readers = { calendar: calendar_, meals: meals_, list: list_, photos: photos_, plan: plan_, upcoming: upcoming_, kid: kid_ };
-  const out = { ok: true, errors: {} };
+  const out = { ok: true, version: SCRIPT_VERSION, errors: {} };
   parts.forEach(function (part) {
     if (!readers[part]) return;
     try { out[part] = readers[part](); } catch (err) { out.errors[part] = String(err.message || err); }
