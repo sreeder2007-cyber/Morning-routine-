@@ -232,7 +232,7 @@
     background: radial-gradient(ellipse at 20% 10%, #3b2d5e, transparent 60%), radial-gradient(ellipse at 90% 90%, #5e2d3a, transparent 60%), #140f1f;
   }
 
-  /* Paul's view: the same night-sky look as his morning routine, big pictures, few words. */
+  /* Kids' view: the same night-sky look as Paul's morning routine, big pictures, few words. */
   .kid-btn {
     border: 0; border-radius: 16px; height: 52px; padding: 0 18px; font-size: 20px; font-weight: 800;
     background: linear-gradient(135deg, #7c5cbf, #4f3a99); color: #fff; box-shadow: var(--shadow);
@@ -274,6 +274,16 @@
   .kid-mini span { font-size: 46px; line-height: 1.2; }
   .kid-mini small { display: block; font-size: 15px; font-weight: 800; opacity: .85; }
   .kid-hint { font-size: 18px; font-weight: 700; opacity: .6; }
+  .kid-tabs { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-right: 64px; }
+  .kid-tab {
+    border: 3px solid rgba(255,255,255,.18); background: rgba(255,255,255,.08); color: #fff; font: inherit; cursor: pointer;
+    border-radius: 999px; padding: 8px 22px 9px; font-size: 26px; font-weight: 900;
+  }
+  .kid-tab.on { background: var(--kc); border-color: #fff; box-shadow: 0 6px 20px rgba(0,0,0,.3); }
+  .kid-row { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; margin-bottom: 8px; }
+  .kid-row .kr-avatar { font-size: 22px; padding: 6px; border: 2px solid var(--line); border-radius: 10px; background: #fff; }
+  .kid-row .kr-name { border: 2px solid var(--line); border-radius: 10px; padding: 9px 10px; font-size: 16px; font-weight: 600; background: #fff; min-width: 0; }
+  .job-row .jr-who { border: 2px solid var(--line); border-radius: 10px; padding: 9px 6px; font-size: 15px; font-weight: 600; background: #fff; min-width: 0; }
   .kid-wear {
     width: 100%; border: 3px solid var(--tb); border-radius: 30px; cursor: pointer; color: inherit; font: inherit;
     background: color-mix(in srgb, var(--tb) 26%, transparent); padding: 14px 18px 16px; display: grid; gap: 6px; justify-items: center;
@@ -320,15 +330,19 @@
   .kid-party { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
   .kid-party i { position: absolute; top: -60px; font-size: 44px; font-style: normal; animation: kidfall 2.6s ease-in forwards; }
   @keyframes kidfall { to { transform: translateY(110vh) rotate(360deg); } }
-  .job-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) 150px auto auto; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .job-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) 130px 150px auto auto; gap: 8px; align-items: center; margin-bottom: 8px; }
   .job-row input, .job-row select { border: 2px solid var(--line); border-radius: 10px; padding: 9px 10px; font-size: 16px; font-weight: 600; background: #fff; min-width: 0; }
   .job-row .jr-icon { text-align: center; font-size: 22px; padding: 6px; }
   @media (max-width: 900px) {
     .kid-grid { grid-template-columns: 1fr; }
     .job-row { grid-template-columns: 56px minmax(0, 1fr) auto; }
-    .job-row .jr-when, .job-row .jr-date { grid-column: 2; }
+    .job-row .jr-who, .job-row .jr-when, .job-row .jr-date { grid-column: 2; }
+    .kid-row { grid-template-columns: 64px minmax(0, 1fr) auto; }
+    .kid-row .check { grid-column: 2; }
   }
   @media (max-width: 640px) {
+    .kid-tabs { gap: 8px; margin-right: 52px; }
+    .kid-tab { font-size: 19px; padding: 6px 14px 7px; }
     .kid-icon { font-size: 130px; }
     .kid-word { font-size: 44px; }
     .kid-mini { width: 76px; }
@@ -457,6 +471,9 @@
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
   const COLORS = ['#e76f51', '#2a9d8f', '#7c5cbf', '#e9a23b', '#3a86ff', '#d6457a'];
+  // Same pictures and colors as the My Daily Calendar board, so a child looks the same in both.
+  const KID_AVATARS = ['🚀', '🦋', '🦖', '🌈', '🐶', '🐱', '⚽', '🦄', '🐢', '🌟'];
+  const KID_COLORS = ['#2f72d6', '#d6457f', '#36a04c', '#7a52c7'];
   const DEFAULTS = { members: [], zip: '', idleMin: 10, photoSec: 20, days: 3, workFrom: 8, workTo: 17, weekStart: 5, kidName: 'Paul', nightFrom: 22, nightTo: 6, demo: false };
   // The hub-script.gs version this page expects; bump together with SCRIPT_VERSION in the script.
   const SCRIPT_VERSION = '2026-12-12';
@@ -485,7 +502,24 @@
     c.weekStart = num(c.weekStart, 0, 6, DEFAULTS.weekStart);
     c.pinSalt = /^[0-9a-f]{32}$/.test(c.pinSalt || '') ? c.pinSalt : '';
     c.pinHash = /^[0-9a-f]{64}$/.test(c.pinHash || '') && c.pinSalt ? c.pinHash : '';
-    c.kidName = str(c.kidName, 20).replace(/[<>&"']/g, '');
+    // Children: up to four, ids k1–k99 kept stable (jobs and ticks refer to them). A setup from
+    // before there were tabs had one name in kidName; it becomes that child plus Ellie.
+    const kidsIn = Array.isArray(c.kids) ? c.kids
+      : str(c.kidName, 20).trim() ? [{ id: 'k1', name: c.kidName, avatar: '🚀' }, { id: 'k2', name: 'Ellie', avatar: '🦋' }] : [];
+    const usedIds = new Set();
+    c.kids = [];
+    for (const k of kidsIn.slice(0, 4)) {
+      if (!k || typeof k !== 'object') continue;
+      const name = str(k.name, 20).replace(/[<>&"'`]/g, '').trim();
+      if (!name) continue;
+      let id = /^k\d{1,2}$/.test(k.id || '') && !usedIds.has(k.id) ? k.id : '';
+      for (let n = 1; !id; n++) if (!usedIds.has('k' + n) && !kidsIn.some(x => x?.id === 'k' + n)) id = 'k' + n;
+      usedIds.add(id);
+      c.kids.push({ id, name, avatar: KID_AVATARS.includes(k.avatar) ? k.avatar : KID_AVATARS[c.kids.length % KID_AVATARS.length],
+        school: k.school !== false, color: KID_COLORS[c.kids.length % KID_COLORS.length] });
+    }
+    // kidName stays as the first child's name: the calendar board reads it.
+    c.kidName = c.kids[0]?.name || '';
     c.demo = !!c.demo;
     return c;
   }
@@ -1066,7 +1100,8 @@
     if (!w) return null;
     const band = bandOf(w.hi);
     const items = [...band.wear], extras = [], say = [];
-    const morning = w.lo < 50 && w.hi > 49;
+    // A chilly morning only needs saying when the outfit doesn't already include a jacket.
+    const morning = w.lo < 50 && w.hi > 49 && !band.wear.includes('🧥');
     if (morning) { if (!items.includes('🧥')) items.push('🧥'); extras.push('jacket this morning'); say.push("It's chilly this morning, so bring a jacket."); }
     if (isRain(w.c)) { items.push('☔'); extras.push('raincoat'); say.push('It might rain, so bring your raincoat.'); }
     if (isSnow(w.c)) { items.push('🥾'); extras.push('boots'); say.push('It might snow, so wear your boots.'); }
@@ -1232,20 +1267,38 @@
     return false;
   }
 
-  /* ── Paul's view: school day or home day ──
+  /* ── Kids' view: school day or home day, per child ──
      Home: weekends; anything titled "No school" / "Home day" on any calendar (so a family trip
      can be marked); and closures, breaks and holidays on a school calendar (the APS district
      calendar, or events the school-dates task added with 🏫). */
   const SCHOOL_CAL = /\baps\b|school/i;
-  function dayType(day) {
+  const kids = () => cfg.kids || [];
+  let kidTab = load('hub.kidTab', null);
+  const activeKid = () => kids().find(k => k.id === kidTab) || kids()[0] || null;
+  const nameRe = (name, flags = 'iu') => {
+    const n = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp('(^|[^\\p{L}])' + n + "(?:['’]s)?(?=$|[^\\p{L}])", flags);
+  };
+  // An event counts for a child unless it names another child and not this one:
+  // "Ellie – dentist" is Ellie's, "No school - Disney" is everyone's.
+  function forKid(e, kid) {
+    if (!kid) return true;
+    const named = kids().filter(k => nameRe(k.name).test(e.title));
+    return !named.length || named.some(k => k.id === kid.id);
+  }
+  const stripKidNames = text => kids().reduce((t, k) => t.replace(nameRe(k.name, 'giu'), '$1'), text)
+    .replace(/^[\s:,–—-]+|[\s:,–—-]+$/g, '').trim();
+  function dayType(day, kid = activeKid()) {
+    // A child who isn't in school just sees the day and its weather.
+    if (kid && kid.school === false) return { kind: 'day', why: '' };
     const { allDay, timed } = eventsOn(day, mergedEvents());
-    const evs = [...allDay, ...timed];
+    const evs = [...allDay, ...timed].filter(e => forKid(e, kid));
     const fromSchool = e => SCHOOL_CAL.test(e.calendar || '') || /^🏫/.test(e.title);
     // "Fall Break - Schools Closed" → "Fall Break"; "No school - Disney" → "Disney".
     const reason = e => {
       const t = e.title.replace(/^🏫\s*/, '').trim();
       const rest = t.match(/^(no school|home day)\b[\s:,–—-]*(.*)$/i);
-      return (rest ? rest[2] : t.split(/\s[-–—]\s/)[0]).trim().slice(0, 28);
+      return stripKidNames((rest ? rest[2] : t.split(/\s[-–—]\s/)[0]).trim()).slice(0, 28);
     };
     const home = evs.find(e => /\bno school\b|\bhome day\b|\bschools? (are )?closed\b/i.test(e.title) ||
       (fromSchool(e) && /\b(break|holiday|closed)\b/i.test(e.title)));
@@ -1259,11 +1312,17 @@
   const KID = {
     school: { icon: '🏫', word: 'School day', say: "It's a school day!" },
     home: { icon: '🏠', word: 'Home day', say: "It's a home day. No school!" },
-    virtual: { icon: '💻', word: 'School at home', say: "It's school at home, on the computer." }
+    virtual: { icon: '💻', word: 'School at home', say: "It's school at home, on the computer." },
+    day: { icon: '🌟', word: '', say: '' }
   };
+  const dayWx = day => wx?.days?.find(x => x.t === dayKey(day));
   // "Today is Friday. It's a school day!" / "On Monday, it's a home day. No school! It's Fall Break."
-  function sayDay(day, rel) {
-    const t = dayType(day), k = KID[t.kind], wd = day.toLocaleDateString([], { weekday: 'long' });
+  function sayDay(day, rel, kid = activeKid()) {
+    const t = dayType(day, kid), k = KID[t.kind], wd = day.toLocaleDateString([], { weekday: 'long' });
+    if (t.kind === 'day') {
+      const f = dayWx(day), w = f ? ` It will be ${bandOf(f.hi).label.toLowerCase()}, up to ${f.hi} degrees.` : '';
+      return (rel ? `${rel} is ${wd}.` : `That's ${wd}.`) + w;
+    }
     const extra = t.why === 'Short day' ? " It's a short day." : t.why && t.why !== 'Weekend' ? ` It's ${t.why}.` : '';
     return (rel ? `${rel} is ${wd}. ${k.say}` : `On ${wd}, ${k.say[0].toLowerCase()}${k.say.slice(1)}`) + extra;
   }
@@ -1280,15 +1339,22 @@
       synth.speak(u);
     } catch {}
   }
-  /* ── Paul's jobs: stored in the first person's script; on this screen only until it's updated ── */
+  /* ── Kids' jobs: stored in the first person's script; on this screen only until it's updated.
+     A job's id says whose it is: "k2-…" is the second child's, "all-…" everyone's (each child
+     ticks it separately), and ids from before there were tabs belong to the first child. */
   const K_LOCAL_KID = 'hub.kid';
   const DEFAULT_JOBS = [
     { id: 'bed', icon: '🛏️', label: 'Make bed', when: 'daily', date: '' },
     { id: 'backpack', icon: '🎒', label: 'Unpack backpack', when: 'school', date: '' },
     { id: 'toys', icon: '🧸', label: 'Clean up toys', when: 'daily', date: '' },
-    { id: 'book', icon: '📚', label: 'Read a book', when: 'daily', date: '' }
+    { id: 'book', icon: '📚', label: 'Read a book', when: 'daily', date: '' },
+    { id: 'k2-bed', icon: '🛏️', label: 'Make bed', when: 'daily', date: '' },
+    { id: 'k2-toys', icon: '🧸', label: 'Clean up toys', when: 'daily', date: '' }
   ];
-  function currentKid() {
+  const JOB_PREFIX = /^(k\d{1,2}|all)-/;
+  const taskKid = t => (JOB_PREFIX.exec(t.id) || [])[1] || kids()[0]?.id || 'k1';
+  const tickId = (t, kid) => taskKid(t) === 'all' ? `${kid.id}.${t.id}` : t.id;
+  function jobStore() {
     if (demoOn()) { view(); return demo.kid || (demo.kid = { tasks: DEFAULT_JOBS, done: {} }); }
     const home = listHome(), remote = home && data[home.id]?.kid;
     if (remote && remote.tasks) return remote;
@@ -1307,7 +1373,7 @@
   }
   let kidLocalWarned = false;
   async function kidOp(op) {
-    const next = applyKidOp(currentKid(), op);
+    const next = applyKidOp(jobStore(), op);
     if (demoOn()) { demo.kid = next; renderKid(); return; }
     const home = listHome();
     const saveLocal = () => save(K_LOCAL_KID, next);
@@ -1323,10 +1389,12 @@
       if (!kidLocalWarned) { kidLocalWarned = true; toast(e.message === 'unknown action' ? 'Saved on this screen only until the Google script is updated.' : `Couldn't save (${e.message}). Saved on this screen for now.`); }
     }
   }
-  function jobsFor(day) {
-    const kind = dayType(day).kind, key = dayKey(day);
-    return currentKid().tasks.filter(t => t.when === 'daily' || (t.when === 'school' && kind === 'school') ||
-      (t.when === 'home' && kind !== 'school') || (t.when === 'date' && t.date === key));
+  function jobsFor(day, kid = activeKid()) {
+    if (!kid) return [];
+    const kind = dayType(day, kid).kind, key = dayKey(day);
+    return jobStore().tasks.filter(t => (taskKid(t) === kid.id || taskKid(t) === 'all') &&
+      (t.when === 'daily' || (t.when === 'school' && kind === 'school') ||
+       (t.when === 'home' && kind !== 'school') || (t.when === 'date' && t.date === key)));
   }
 
   /* ── Countdowns to the next big events ── */
@@ -1339,9 +1407,18 @@
   }
   function majorName(e) {
     let t = e.title.replace(/\p{Extended_Pictographic}\uFE0F?/gu, '').replace(/\s{2,}/g, ' ').trim();
-    const rest = t.match(/^(no school|home day)\b[\s:,–—-]*(.+)$/i);
-    t = rest ? rest[2] : t.split(/\s[-–—]\s/)[0];
-    return t.replace(/\s*\(.*?\)\s*$/, '').trim().slice(0, 28) || 'Big day';
+    // A day off just for one child ("No school - Paul", "Ellie home day") is named for the day,
+    // not the child; birthdays and trips keep their names ("Ellie's birthday").
+    const off = t.match(/\b(no school|home day)\b/i);
+    if (off) {
+      const rest = stripKidNames(t.replace(off[0], ' ').replace(/^[\s:,–—-]+/, '')).split(/\s[-–—]\s/)[0]
+        .replace(/\s*\(.*?\)\s*$/, '').trim();
+      t = rest || off[1][0].toUpperCase() + off[1].slice(1).toLowerCase();
+    } else {
+      t = t.split(/\s[-–—]\s/)[0];
+    }
+    t = t.replace(/\s*\(.*?\)\s*$/, '').trim();
+    return (t[0] ? t[0].toUpperCase() + t.slice(1) : '').slice(0, 28) || 'Big day';
   }
   function majorIcon(e) {
     const own = e.title.replace(/[⭐🏫]/gu, '').match(/\p{Extended_Pictographic}/u);
@@ -1354,12 +1431,15 @@
   function countdowns() {
     const today = startOfDay(new Date()), seen = new Map();
     const upcoming = connected().flatMap(m => data[m.id]?.upcoming || []).concat(demoOn() ? view()['demo-a'].upcoming || [] : []);
+    const kid = activeKid();
     for (const e of [...mergedEvents(), ...upcoming]) {
-      if (!isMajor(e)) continue;
+      if (!isMajor(e) || (!/birthday|🎂/i.test(e.title) && !forKid(e, kid))) continue;
       const start = e.allDay ? parseDay(e.start) : startOfDay(new Date(e.start));
       const last = e.allDay ? addDays(parseDay(e.end), -1) : startOfDay(new Date(e.end));
       if (last < today) continue;
       const name = majorName(e), key = normMeal(name) || name;
+      // A plain day off means nothing to a child who isn't in school ("Disney" still counts).
+      if (kid?.school === false && /^(no school|home day)$/i.test(name)) continue;
       const cur = seen.get(key);
       if (!cur || start < cur.start) seen.set(key, { name, icon: majorIcon(e), start });
     }
@@ -1369,18 +1449,25 @@
   const saySleeps = c => c.sleeps === 0 ? `${c.name} is today!` : `${c.sleeps} more sleep${c.sleeps === 1 ? '' : 's'} until ${c.name}!`;
 
   function renderKid() {
-    const today = startOfDay(new Date()), t = dayType(today), k = KID[t.kind];
+    const kid = activeKid();
+    if (!kid) { closeKid(); return; }
+    const today = startOfDay(new Date()), t = dayType(today, kid), k = KID[t.kind];
     const week = Array.from({ length: 7 }, (_, i) => addDays(today, i + 1));
-    const jobs = jobsFor(today), done = new Set(currentKid().done[dayKey(today)] || []);
-    const allDone = jobs.length > 0 && jobs.every(j => done.has(j.id));
+    const jobs = jobsFor(today, kid), done = new Set(jobStore().done[dayKey(today)] || []);
+    const allDone = jobs.length > 0 && jobs.every(j => done.has(tickId(j, kid)));
     const cds = countdowns();
+    const isDay = t.kind === 'day', wxToday = dayWx(today);
+    $('#kid').style.setProperty('--kc', kid.color);
     $('#kid-body').innerHTML = `
+      ${kids().length > 1 ? `<div class="kid-tabs" role="tablist">${kids().map(c => `
+        <button class="kid-tab${c.id === kid.id ? ' on' : ''}" role="tab" aria-selected="${c.id === kid.id}" data-kidtab="${c.id}" style="--kc:${c.color}">
+          <span aria-hidden="true">${c.avatar}</span> ${esc(c.name)}</button>`).join('')}</div>` : ''}
       <div class="kid-grid">
         <div class="kid-col">
           <button class="kid-today ${t.kind}" data-say="0">
-            <div class="kid-day">Today · ${today.toLocaleDateString([], { weekday: 'long' })}</div>
-            <div class="kid-icon" aria-hidden="true">${k.icon}</div>
-            <div class="kid-word">${k.word}</div>
+            <div class="kid-day">${isDay ? `Today · ${esc(kid.name)}` : `Today · ${today.toLocaleDateString([], { weekday: 'long' })}`}</div>
+            <div class="kid-icon" aria-hidden="true">${isDay ? (wxToday ? WX(wxToday.c) : '🌟') : k.icon}</div>
+            <div class="kid-word">${isDay ? today.toLocaleDateString([], { weekday: 'long' }) : k.word}</div>
             ${t.why && t.why !== 'Weekend' ? `<div class="kid-why">${esc(t.why)}</div>` : ''}
           </button>
           ${(() => { const wr = wearFor(today); return wr ? `
@@ -1390,23 +1477,23 @@
             <div class="kw-word">${esc(wr.word)}</div>
             <div class="kw-scale" aria-hidden="true">${TEMP_BANDS.map(b => `<i style="--c:${b.color}"${b === wr.band ? ' class="on"' : ''}></i>`).join('')}</div>
           </button>` : ''; })()}
-          <div class="kid-week">${week.map((d, i) => { const w = dayType(d); return `
+          <div class="kid-week">${week.map((d, i) => { const w = dayType(d, kid), f = dayWx(d); return `
             <button class="kid-mini ${w.kind}" data-say="${i + 1}">
               <b>${d.toLocaleDateString([], { weekday: 'short' })}</b>
-              <span aria-hidden="true">${KID[w.kind].icon}</span>
-              <small>${w.kind === 'school' ? 'School' : w.kind === 'virtual' ? 'Computer' : 'Home'}</small>
-              ${(() => { const f = wx?.days?.find(x => x.t === dayKey(d)); return f ? `<em style="--tb:${bandOf(f.hi).color}">${f.hi}°</em>` : ''; })()}
+              <span aria-hidden="true">${w.kind === 'day' ? (f ? WX(f.c) : '&nbsp;') : KID[w.kind].icon}</span>
+              ${w.kind === 'day' ? '' : `<small>${w.kind === 'school' ? 'School' : w.kind === 'virtual' ? 'Computer' : 'Home'}</small>`}
+              ${f ? `<em style="--tb:${bandOf(f.hi).color}">${f.hi}°</em>` : ''}
             </button>`; }).join('')}</div>
         </div>
         <div class="kid-col">
           <section class="kid-panel">
-            <h3>${allDone ? '🎉 All done!' : 'My jobs'}</h3>
-            ${jobs.length ? `<div class="kid-jobs">${jobs.map(j => `
-              <button class="kid-job${done.has(j.id) ? ' done' : ''}" data-job="${esc(j.id)}">
+            <h3>${allDone ? '🎉 All done!' : `${esc(kid.name)}'s jobs`}</h3>
+            ${jobs.length ? `<div class="kid-jobs">${jobs.map(j => { const on = done.has(tickId(j, kid)); return `
+              <button class="kid-job${on ? ' done' : ''}" data-job="${esc(j.id)}">
                 <span class="ji" aria-hidden="true">${esc(j.icon || '⭐')}</span>
                 <span class="jl">${esc(j.label)}</span>
-                <span class="jc" aria-hidden="true">${done.has(j.id) ? '✅' : ''}</span>
-              </button>`).join('')}</div>` : '<div class="kid-empty">No jobs today!</div>'}
+                <span class="jc" aria-hidden="true">${on ? '✅' : ''}</span>
+              </button>`; }).join('')}</div>` : '<div class="kid-empty">No jobs today!</div>'}
           </section>
           ${cds.length ? `<section class="kid-panel">
             <h3>Coming up</h3>
@@ -1419,18 +1506,19 @@
           </section>` : ''}
         </div>
       </div>
-      <div class="kid-hint">Tap a picture to hear it · <button class="kid-edit" data-act="kid-jobs">✏️ Grown-ups: edit jobs</button></div>`;
+      <div class="kid-hint">Tap a picture to hear it · <button class="kid-edit" data-act="kid-jobs">✏️ Grown-ups: edit ${esc(kid.name)}'s jobs</button></div>`;
   }
   function toggleJob(id) {
-    const today = startOfDay(new Date()), key = dayKey(today);
-    const job = currentKid().tasks.find(t => t.id === id);
-    if (!job) return;
-    const wasDone = (currentKid().done[key] || []).includes(id);
-    kidOp({ action: 'kidDone', date: key, id, done: !wasDone });
+    const kid = activeKid(), today = startOfDay(new Date()), key = dayKey(today);
+    const job = jobStore().tasks.find(t => t.id === id);
+    if (!job || !kid) return;
+    const tick = tickId(job, kid);
+    const wasDone = (jobStore().done[key] || []).includes(tick);
+    kidOp({ action: 'kidDone', date: key, id: tick, done: !wasDone });
     if (wasDone) return;
-    const jobs = jobsFor(today), done = new Set(currentKid().done[key] || []);
-    if (jobs.every(j => done.has(j.id))) { speakKid(`${job.label}. Done! You finished all your jobs! Amazing!`); celebrate(); }
-    else speakKid(`${job.label}. Done! Great job!`);
+    const jobs = jobsFor(today, kid), done = new Set(jobStore().done[key] || []);
+    if (jobs.every(j => done.has(tickId(j, kid)))) { speakKid(`${job.label}. Done! ${kid.name}, you finished all your jobs! Amazing!`); celebrate(); }
+    else speakKid(`${job.label}. Done! Great job, ${kid.name}!`);
   }
   function celebrate() {
     const layer = document.createElement('div');
@@ -1440,11 +1528,17 @@
     setTimeout(() => layer.remove(), 3500);
   }
   function openKidJobs() {
-    const rows = currentKid().tasks.map(t => ({ ...t }));
+    const kid = activeKid();
+    if (!kid) return;
+    const mine = t => taskKid(t) === kid.id || taskKid(t) === 'all';
+    const rows = jobStore().tasks.filter(mine).map(t => ({ ...t, who: taskKid(t), orig: t.id }));
+    const whoOpts = sel => [...kids().map(c => [c.id, `${c.avatar} ${c.name}`]), ['all', '👪 Everyone']]
+      .map(([v, l]) => `<option value="${v}"${sel === v ? ' selected' : ''}>${esc(l)}</option>`).join('');
     const row = (t, i) => `
       <div class="job-row" data-i="${i}">
         <input class="jr-icon" value="${esc(t.icon)}" maxlength="12" aria-label="Picture" placeholder="⭐">
         <input class="jr-label" value="${esc(t.label)}" maxlength="40" placeholder="Job name" aria-label="Job name">
+        <select class="jr-who" aria-label="Whose job">${whoOpts(t.who)}</select>
         <select class="jr-when" aria-label="When">
           ${[['daily', 'Every day'], ['school', 'School days'], ['home', 'Home days'], ['date', 'One day…']].map(([v, l]) => `<option value="${v}"${t.when === v ? ' selected' : ''}>${l}</option>`).join('')}
         </select>
@@ -1453,8 +1547,8 @@
       </div>`;
     const draw = () => {
       openSheet(`
-        <h2>${esc(cfg.kidName || 'Kid')}'s jobs</h2>
-        <div class="hint">One picture (an emoji) and a word or two each. School days and home days follow the 🏫/🏠 on ${esc(cfg.kidName || 'the kid')}'s view.</div>
+        <h2>${esc(kid.avatar)} ${esc(kid.name)}'s jobs</h2>
+        <div class="hint">One picture (an emoji) and a word or two each. School days and home days follow the 🏫/🏠 on ${esc(kid.name)}'s tab. A job for 👪 Everyone shows on every child's tab, and each child ticks it off for themselves.</div>
         <div id="job-rows" style="margin-top:14px">${rows.map(row).join('')}</div>
         <button type="button" class="btn ghost" data-jobadd="1" style="margin-top:10px">+ Add a job</button>
         <div class="actions">
@@ -1465,16 +1559,24 @@
     const read = () => $$('#job-rows .job-row').forEach(el => {
       const r = rows[+el.dataset.i];
       r.icon = $('.jr-icon', el).value.trim(); r.label = $('.jr-label', el).value.trim();
-      r.when = $('.jr-when', el).value; r.date = $('.jr-date', el).value;
+      r.when = $('.jr-when', el).value; r.date = $('.jr-date', el).value; r.who = $('.jr-who', el).value;
     });
     draw();
     $('#sheet').onclick = e => {
-      if (e.target.closest('[data-jobadd]')) { read(); rows.push({ id: uid(), icon: '', label: '', when: 'daily', date: '' }); draw(); $$('.jr-label').at(-1)?.focus(); }
+      if (e.target.closest('[data-jobadd]')) { read(); rows.push({ id: '', orig: '', who: kid.id, icon: '', label: '', when: 'daily', date: '' }); draw(); $$('.jr-label').at(-1)?.focus(); }
       const del = e.target.closest('[data-jobdel]');
       if (del) { read(); rows.splice(+del.dataset.jobdel, 1); draw(); }
       if (e.target.closest('[data-jobsave]')) {
         read();
-        kidOp({ action: 'kidTasks', tasks: rows.filter(r => r.label).map(r => ({ ...r, id: r.id || uid(), date: r.when === 'date' ? r.date : '' })) });
+        // Keep a job's id while it stays with the same child (so today's ticks survive); a new
+        // job, or one moved to someone else, gets an id that says whose it is.
+        const edited = rows.filter(r => r.label).map(r => ({
+          id: r.orig && r.who === taskKid({ id: r.orig }) ? r.orig : `${r.who}-${(r.orig || '').replace(JOB_PREFIX, '') || uid()}`,
+          icon: r.icon, label: r.label, when: r.when, date: r.when === 'date' ? r.date : ''
+        }));
+        const others = jobStore().tasks.filter(t => !mine(t)), taken = new Set(others.map(t => t.id));
+        for (const t of edited) { if (taken.has(t.id)) t.id = `${taskKid(t)}-${uid()}`; taken.add(t.id); }
+        kidOp({ action: 'kidTasks', tasks: [...edited, ...others] });
         $('#sheet').onclick = null;
         closeSheet();
       }
@@ -1483,14 +1585,20 @@
   }
 
   let kidOpenedAt = 0;
-  function openKid() {
+  function openKid(id) {
+    if (id) { kidTab = id; save('hub.kidTab', id); }
+    const kid = activeKid();
+    if (!kid) return;
     kidOpenedAt = Date.now();
     renderKid();
     $('#kid').hidden = false;
-    speakKid(sayDay(startOfDay(new Date()), 'Today'));
+    speakKid(`Hi ${kid.name}! ${sayDay(startOfDay(new Date()), 'Today', kid)}`);
   }
   function closeKid() { $('#kid').hidden = true; try { speechSynthesis.cancel(); } catch {} }
-  function renderKidButton() { $('#btn-kid').textContent = cfg.kidName ? `🧒 ${cfg.kidName}` : ''; }
+  function renderKidButton() {
+    const ks = kids();
+    $('#btn-kid').textContent = !ks.length ? '' : ks.length <= 2 ? ks.map(k => `${k.avatar} ${k.name}`).join('   ') : '🧒 Kids';
+  }
 
   // Keeps the tablet's screen from sleeping while the hub is open.
   let wakeLock = null;
@@ -1576,7 +1684,7 @@
         <div class="hint" style="margin-top:-6px">Leave the times empty for an all-day event.</div>
         <label class="field">Where (optional)<input id="ae-loc" maxlength="200" autocomplete="off"></label>
         ${ms.length > 1 ? `<label class="field">Whose calendar<select id="ae-who">${ms.map((m, i) => `<option value="${i}">${esc(m.name)}</option>`).join('')}</select></label>` : ''}
-        <label class="check"><input type="checkbox" id="ae-star"> ⭐ Count down to it on ${esc(cfg.kidName || 'the kid')}'s view</label>
+        <label class="check"><input type="checkbox" id="ae-star"> ⭐ Count down to it on the kids' view</label>
         <label class="check" id="ae-invite-row"${others(ms[0]).length ? '' : ' hidden'}><input type="checkbox" id="ae-invite" checked> Invite everyone else, so it's on their calendar too</label>
         <label class="check" id="ae-work-row" hidden><input type="checkbox" id="ae-work" checked> <span>During work hours: make it private and add <span id="ae-work-to"></span> as optional</span></label>
         <div class="actions" style="margin-top:4px">
@@ -1774,7 +1882,7 @@
     const old = connected().filter(m => data[m.id]?.at && (data[m.id].version || '') < SCRIPT_VERSION).map(m => m.name);
     openSheet(`
       <h2>Update the Google script</h2>
-      <div class="hint">${esc(old.join(' & ') || 'A')}'s script is an older version. Until it's updated: dinners stay on the screen they were planned on, and some features wait (photo album, ${esc(cfg.kidName || 'the kid')}'s jobs syncing, countdowns further than a week ahead). Nothing is lost: dinners saved here move into the script by themselves afterwards.</div>
+      <div class="hint">${esc(old.join(' & ') || 'A')}'s script is an older version. Until it's updated: dinners stay on the screen they were planned on, and some features wait (photo album, the kids' jobs syncing, countdowns further than a week ahead). Nothing is lost: dinners saved here move into the script by themselves afterwards.</div>
       <ol class="help-steps">
         <li>On a computer, open <b>script.google.com</b> and the <b>Family hub</b> project (the one whose web-app link is in Settings).</li>
         <li>Open the <a href="https://raw.githubusercontent.com/sreeder2007-cyber/Morning-routine-/main/hub-script.gs" target="_blank" rel="noopener noreferrer">latest script</a>, select all and copy.</li>
@@ -1866,6 +1974,16 @@
       <h3>People</h3>
       ${draft.members.map(member).join('')}
       <button type="button" class="btn ghost" data-act="add-member">+ Add a person</button>
+      <h3>Kids</h3>
+      <div class="hint">Each child gets a tab on the kids' view, with their own jobs. A calendar event with a child's name in it (like "Ellie – dentist" or "No school - Paul") counts only for that child; events without a name count for everyone. Remove every child to hide the button.</div>
+      <div id="kid-rows" style="margin-top:10px">${draft.kids.map((k, i) => `
+        <div class="kid-row" data-k="${i}">
+          <select class="kr-avatar" aria-label="Picture">${KID_AVATARS.map(a => `<option${a === k.avatar ? ' selected' : ''}>${a}</option>`).join('')}</select>
+          <input class="kr-name" value="${esc(k.name)}" maxlength="20" placeholder="Name" aria-label="Name" autocomplete="off">
+          <label class="check"><input type="checkbox" class="kr-school"${k.school !== false ? ' checked' : ''}> Goes to school (APS calendar)</label>
+          <button type="button" class="link-btn" data-kiddel="${i}" aria-label="Remove ${esc(k.name)}">✕</button>
+        </div>`).join('')}</div>
+      ${draft.kids.length < 4 ? '<button type="button" class="btn ghost" data-act="add-kid">+ Add a child</button>' : ''}
       <h3>Display</h3>
       <div class="grid2">
         <label class="field">ZIP code (weather)<input id="s-zip" value="${esc(draft.zip)}" inputmode="numeric" maxlength="10"></label>
@@ -1876,7 +1994,6 @@
         <label class="field">…and wakes at<select id="s-nt">${hours(draft.nightTo)}</select></label>
         <label class="field">Work day starts<select id="s-wf">${hours(draft.workFrom)}</select></label>
         <label class="field">…and ends<select id="s-wt">${hours(draft.workTo)}</select></label>
-        <label class="field">Child's name (for the kid view button; blank hides it)<input id="s-kid" value="${esc(draft.kidName)}" maxlength="20" autocomplete="off"></label>
         <label class="field">Dinner weeks start on<select id="s-ws">${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((d, i) => `<option value="${i}"${+draft.weekStart === i ? ' selected' : ''}>${d}</option>`).join('')}</select></label>
       </div>
       <h3>Lock settings</h3>
@@ -1906,7 +2023,10 @@
     draft.workFrom = +$('#s-wf').value;
     draft.workTo = +$('#s-wt').value;
     draft.weekStart = +$('#s-ws').value;
-    draft.kidName = $('#s-kid').value.trim();
+    draft.kids = $$('#kid-rows .kid-row').map(el => ({
+      ...draft.kids[+el.dataset.k],
+      avatar: $('.kr-avatar', el).value, name: $('.kr-name', el).value.trim(), school: $('.kr-school', el).checked
+    }));
     draft.nightFrom = +$('#s-nf').value;
     draft.nightTo = +$('#s-nt').value;
   }
@@ -1975,6 +2095,10 @@
     const t = e.target;
     if (t.id === 'modal') { closeSheet(); return; }
     if (t.closest('[data-wear]')) { const wr = wearFor(startOfDay(new Date())); if (wr) speakKid(wr.speech); return; }
+    const kidDel = t.closest('[data-kiddel]');
+    if (kidDel) { readSettingsForm(); draft.kids.splice(+kidDel.dataset.kiddel, 1); renderSettings(); return; }
+    const tab = t.closest('[data-kidtab]');
+    if (tab) { openKid(tab.dataset.kidtab); return; }
     const job = t.closest('[data-job]');
     if (job) { toggleJob(job.dataset.job); return; }
     const cd = t.closest('[data-cd]');
@@ -2022,6 +2146,13 @@
     if (act === 'demo') { cfg.demo = true; save(K_CFG, cfg); render(); }
     if (act === 'clear-done') listOp({ action: 'listClearDone' });
     if (act === 'fullscreen') { closeSheet(); document.documentElement.requestFullscreen?.().catch(() => {}); }
+    if (act === 'add-kid') {
+      readSettingsForm();
+      let n = 1; while (draft.kids.some(k => k.id === 'k' + n)) n++;
+      draft.kids.push({ id: 'k' + n, name: '', avatar: KID_AVATARS.find(a => !draft.kids.some(k => k.avatar === a)) || KID_AVATARS[0], school: true });
+      renderSettings();
+      $$('#kid-rows .kr-name').at(-1)?.focus();
+    }
     if (act === 'add-member') {
       readSettingsForm();
       const used = draft.members.map(m => m.color);

@@ -187,10 +187,12 @@ possible (dinners, Paul's jobs) and catch up after the update.
 and the behavior log by name. Either remove the names, or make the repository private.
 GitHub Pages for a private repository needs a paid GitHub plan.
 
-### Paul's view
+### The kids' view (Paul and Ellie)
 
-The **🧒 Paul** button at the top turns the tablet into a view for Paul: the same night-sky look
-as his morning routine, big pictures and one or two words. It shows **today** as 🏫 *School
+The **🚀 Paul 🦋 Ellie** button at the top turns the tablet into a view for the kids: the same
+night-sky look as Paul's morning routine, big pictures and one or two words. Each child has a
+**name tab** at the top, with their own day, jobs and countdowns, and the view greets whoever's
+tab is open ("Hi Ellie!"). It shows **today** as 🏫 *School
 day*, 🏠 *Home day* (with the reason, e.g. *Fall Break*) or 💻 *School at home*, plus the next
 seven days as small picture tiles. Tapping a picture reads it aloud ("On Tuesday, it's a home
 day. No school! It's Fall Break."). ✕ goes back, and so does leaving it alone for three minutes.
@@ -199,6 +201,10 @@ How a day is decided:
 - **Home day:** Saturdays and Sundays; closures, breaks and holidays on the APS district
   calendar (or 🏫 events the school-dates task added); and anything on your calendar titled
   **"No school"** or **"Home day"**. Use that for trips, like `No school - Disney`.
+- **Just one child:** an event with a child's name in it counts only for that child, so
+  `No school - Paul` or `Ellie home day` changes one tab; an event without a name (like
+  `No school - Disney`) counts for everyone.
+- A child set as **not in school** sees the day of the week and its weather instead of 🏫/🏠.
 - **School at home:** APS virtual-learning days.
 - **School day:** everything else. Early releases say *Short day*.
 
@@ -209,7 +215,7 @@ same line his morning routine uses), and rain or snow add ☔ or 🥾. A color b
 today falls, and tapping the card reads it out. The same colors mark every temperature on the
 hub and on his week tiles, always next to the number, so color is never the only clue.
 
-**My jobs.** Big picture tiles Paul taps to check off ("Make bed. Done! Great job!"). When
+**Jobs.** Big picture tiles each child taps to check off ("Make bed. Done! Great job, Ellie!"). When
 they're all done, there's a small celebration. Grown-ups set the jobs with **✏️ Grown-ups: edit
 jobs** at the bottom of his view (behind the Settings PIN). Each job has an emoji, a word or two,
 and when it applies: every day, school days, home days (these follow the 🏫/🏠 above), or one
@@ -224,7 +230,12 @@ Jobs and ticks are stored in the first person's script, so every screen agrees. 
 150 days ahead. Both need the latest `hub-script.gs`. Until it's updated, jobs are kept on the
 screen where they're set, and countdowns only see the next week.
 
-The button's name is in Settings (*Child's name*); leave it blank to hide the button.
+Each job belongs to one child or to 👪 **Everyone** (it shows on every tab, and each child ticks it
+off for themselves). The jobs editor opens for whichever tab is showing.
+
+**Kids in Settings.** Add up to four children, each with a picture, a name and *Goes to school
+(APS calendar)*; remove every child to hide the button. The pictures and colors match the My
+Daily Calendar board.
 
 ### Dinner planning
 
