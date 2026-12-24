@@ -77,21 +77,24 @@ its own children list (`my-daily-calendar:kids`).
 - Google Calendar is subscribed to the APS district calendar ("APS SY 2026-2027 Calendar"). It
   will need replacing with next school year's calendar.
 
-## Current state (2026-12-15)
+## Current state (2026-12-24)
 
-- `main` is live through PR #9 (dinners on every screen, out-of-date script warning, + Add fix).
-- Branch `claude/family-hub-system-lnlgib` is ahead of `main` with the kids' view tabs (Paul +
-  Ellie) and this file, not yet merged.
-- Scott's deployed Apps Script is the **2026-09-26** version: before the dinner planner, album,
-  kids' jobs sync and long countdowns, so the hub shows the update warning. The update is the
-  top open item. Two stray "Copy of Family hub" script projects in his Drive can be deleted.
+- `main` is live with the kids' view tabs (Paul + Ellie) and this file, on top of PR #9 (dinners
+  on every screen, out-of-date script warning, + Add fix).
+- Scott's deployed Apps Script is still the **2026-09-26** version (checked 2026-12-24): before the
+  dinner planner, album, kids' jobs sync and long countdowns, so the hub shows the update warning.
+  The update is the top open item. Two stray "Copy of Family hub" script projects in his Drive can
+  be deleted.
+- **Claude can't do the script update for him:** the Drive connector can't edit Apps Script
+  projects (canEdit is false on them), and authorizing (`setup`) and deploying a new version only
+  happen in Google's script editor. Walk him through it instead; the hub's ⚠ has the steps.
 - The routine has been adding school events and deadlines every day since late September.
 
 ## Open items
 
 1. Scott: batch Apps Script update (paste, run `setup`, new deployment version; optionally enable
    the Calendar advanced service for work invites).
-2. Merge the kids' view branch; confirm whether Ellie goes to an APS school ("Goes to school").
+2. Confirm whether Ellie goes to an APS school (Settings → Kids → "Goes to school").
 3. Google Calendar setting: turn off auto-added Meet links (routine-made events get a stray one).
 4. Decide on PR #8 (calendar board); if merged, consider having it read the hub's `cfg.kids`.
 5. Carolyn: her own script and Settings entry; her phone via setup link.
